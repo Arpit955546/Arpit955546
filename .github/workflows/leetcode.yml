@@ -38,12 +38,17 @@ jobs:
               driver.set_page_load_timeout(60)
               driver.get('https://leetcode.com/u/arpit95coder/')
               def read_stats(d):
-                  text = ' '.join(d.find_element('tag name','body').text.split())
+                  text = ' '.join(d.execute_script('return document.body.innerText').split())
                   if 'arpit95coder' not in text: return False
                   match = re.search(r'Contest Rating ([0-9,]+) Global Ranking Attended ([0-9]+) ', text)
                   if not match: return False
                   return int(match[1].replace(',', '')), int(match[2])
-              rating, count = WebDriverWait(driver, 25).until(read_stats)
+              from selenium.common.exceptions import TimeoutException
+              try:
+                  rating, count = WebDriverWait(driver, 20).until(read_stats)
+              except TimeoutException:
+                  print('::warning::Public provisional rating not visible. Checking the contest API.')
+                  raise SystemExit(0)
               if 0 < rating < 10000 and 0 < count < 10000:
                   print('Public provisional rating:', rating, 'Contests:', count)
                   with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
@@ -81,7 +86,8 @@ jobs:
           console.log('Contest rating:',rating,'Contests:',attendedContestsCount);
           if (!Number.isFinite(rating) || rating <= 0 || !Number.isInteger(attendedContestsCount) || attendedContestsCount < 1) {
             console.log('No usable rating. GraphQL messages:', result.errors?.map(e=>e.message) || 'No ranking returned');
-            throw Error('Keeping previous snapshot');
+            console.log('::warning::No confirmed new rating. Keeping the last verified snapshot.');
+            process.exit(0);
           }
           const file = 'README.md';
           const text = fs.readFileSync(file, 'utf8');
