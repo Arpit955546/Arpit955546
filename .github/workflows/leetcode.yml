@@ -40,6 +40,11 @@ jobs:
           const row = result.data?.userContestRanking;
           const history = (result.data?.userContestRankingHistory || [])
             .filter(x => x?.attended && x.rating > 0).sort((a,b) => a.contest.startTime - b.contest.startTime);
+          console.log('Public contest summary', row, 'Recent history', history.slice(-6).map(x=>[x.contest.startTime,x.rating]));
+          if (!row?.rating && history.at(-1)?.rating === 1500) {
+            console.log('No confirmed rating available. Preserving the verified profile snapshot.');
+            process.exit(0);
+          }
           const rating = row?.rating || history.at(-1)?.rating;
           const attendedContestsCount = row?.attendedContestsCount || history.length;
           if (!Number.isFinite(rating) || rating <= 0 || !Number.isInteger(attendedContestsCount) || attendedContestsCount < 1) {
