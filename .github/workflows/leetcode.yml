@@ -13,12 +13,51 @@ permissions:
 concurrency: leetcode-profile
 
 jobs:
+  provisional:
+    permissions: {}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      stats: ${{ steps.profile.outputs.stats }}
+    steps:
+      - name: Read public provisional rating without repository access
+        id: profile
+        continue-on-error: true
+        run: |
+          python3 -m venv /tmp/lc-reader
+          /tmp/lc-reader/bin/pip install -q selenium==4.29.0
+          /tmp/lc-reader/bin/python <<'PY'
+          import os, re, shutil
+          from selenium import webdriver
+          from selenium.webdriver.chrome.service import Service
+          from selenium.webdriver.support.ui import WebDriverWait
+          options = webdriver.ChromeOptions()
+          options.add_argument('--headless=new')
+          options.add_argument('--window-size=1440,1000')
+          with webdriver.Chrome(service=Service(shutil.which('chromedriver')), options=options) as driver:
+              driver.set_page_load_timeout(60)
+              driver.get('https://leetcode.com/u/arpit95coder/')
+              def read_stats(d):
+                  text = ' '.join(d.find_element('tag name','body').text.split())
+                  if 'arpit95coder' not in text: return False
+                  match = re.search(r'Contest Rating ([0-9,]+) Global Ranking Attended ([0-9]+) ', text)
+                  if not match: return False
+                  return int(match[1].replace(',', '')), int(match[2])
+              rating, count = WebDriverWait(driver, 25).until(read_stats)
+              if 0 < rating < 10000 and 0 < count < 10000:
+                  print('Public provisional rating:', rating, 'Contests:', count)
+                  with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                      print(f'stats={rating},{count}', file=out)
+          PY
   update:
+    needs: provisional
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7
       - name: Update contest statistics
+        env:
+          PUBLIC_STATS: ${{ needs.provisional.outputs.stats }}
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
@@ -27,26 +66,19 @@ jobs:
             userContestRanking(username: $username) {
               rating attendedContestsCount
             }
-            userContestRankingHistory(username: $username) { attended rating contest { startTime } }
           }`;
           const response = await fetch('https://leetcode.com/graphql/', {
             method: 'POST',
             headers: {'Content-Type': 'application/json', Referer: 'https://leetcode.com/u/arpit95coder/'},
             body: JSON.stringify({query, operationName: 'userContestRankingInfo', variables: {username}}),
             signal: AbortSignal.timeout(30000)
-          });
-          if (!response.ok) throw Error('LeetCode HTTP ' + response.status);
-          const result = await response.json();
+          }).catch(() => null);
+          const result = response?.ok ? await response.json().catch(() => ({})) : {};
           const row = result.data?.userContestRanking;
-          const history = (result.data?.userContestRankingHistory || [])
-            .filter(x => x?.attended && x.rating > 0).sort((a,b) => a.contest.startTime - b.contest.startTime);
-          console.log('Public contest summary', row, 'Recent history', history.slice(-6).map(x=>[x.contest.startTime,x.rating]));
-          if (!row?.rating && history.at(-1)?.rating === 1500) {
-            console.log('No confirmed rating available. Preserving the verified profile snapshot.');
-            process.exit(0);
-          }
-          const rating = row?.rating || history.at(-1)?.rating;
-          const attendedContestsCount = row?.attendedContestsCount || history.length;
+          const [pageRating, pageCount] = (process.env.PUBLIC_STATS || '').split(',').map(Number);
+          const rating = row?.rating || pageRating;
+          const attendedContestsCount = row?.attendedContestsCount || pageCount;
+          console.log('Contest rating:',rating,'Contests:',attendedContestsCount);
           if (!Number.isFinite(rating) || rating <= 0 || !Number.isInteger(attendedContestsCount) || attendedContestsCount < 1) {
             console.log('No usable rating. GraphQL messages:', result.errors?.map(e=>e.message) || 'No ranking returned');
             throw Error('Keeping previous snapshot');
