@@ -202,11 +202,11 @@ I enjoy solving algorithmic problems, developing full-stack applications and und
 
 <!-- LC:START -->
 
-<p align="center">
-  <a href="https://leetcode.com/u/arpit95coder/">
-    <img src="https://img.shields.io/badge/View%20Contest%20Rating-FFA116?style=for-the-badge&logo=leetcode&logoColor=black" alt="View LeetCode Rating"/>
-  </a>
-</p>
+| Contest rating | Contests attended |
+| :---: | :---: |
+| **1500** | **6** |
+
+<sub>Last changed · 16 Dec 2026 IST</sub>
 
 <!-- LC:END -->
 
