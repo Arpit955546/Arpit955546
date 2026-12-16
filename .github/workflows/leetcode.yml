@@ -1,49 +1,68 @@
-            userContestRanking(username: $username) {
-              rating attendedContestsCount globalRanking
-            }
-          }"""
-          body = json.dumps({'query': query, 'variables': {'username': user}}).encode()
-          req = Request('https://leetcode.com/graphql/', data=body, headers={
-              'Content-Type': 'application/json', 'Accept': 'application/json',
-              'Referer': f'https://leetcode.com/u/{user}/',
-              'User-Agent': 'Arpit955546-GitHub-profile/1.0'})
-          for attempt in range(3):
-              try:
-                  with urlopen(req, timeout=20) as response:
-                      payload = json.load(response)
-                  break
-              except (URLError, TimeoutError) as err:
-                  if attempt == 2 or (isinstance(err, HTTPError) and err.code < 500):
-                      raise
-                  time.sleep(5 * (attempt + 1))
+name: Update LeetCode
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1,13 * * *'
+  push:
+    branches: [main]
+    paths: ['README.md', '.github/workflows/leetcode.yml']
 
-          if payload.get('errors'):
-              raise ValueError('LeetCode query failed. Previous stats preserved.')
-          row = payload['data']['userContestRanking']
-          if not row:
-              raise ValueError('No contest data. Previous stats preserved.')
-          rating, contests, rank = (row[k] for k in ('rating','attendedContestsCount','globalRanking'))
-          if not all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in (rating, contests, rank)):
-              raise ValueError('Invalid stats. Previous stats preserved.')
-          path = Path('README.md')
-          old = path.read_text(encoding='utf-8')
-          start, end = '<!-- LC:START -->', '<!-- LC:END -->'
-          if old.count(start) != 1 or old.count(end) != 1 or old.index(end) < old.index(start):
-              raise ValueError('Check LC markers in README.md')
-          before, rest = old.split(start)
-          previous, after = rest.split(end)
-          today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime('%d %b %Y')
-          table = ('| Contest rating | Contests attended | Global contest rank |\n'
-                   '| :---: | :---: | :---: |\n'
-                   f'| **{math.floor(rating+0.5)}** | **{contests:,}** | **#{rank:,}** |')
-          block = f'\n\n{table}\n\n<sub>LeetCode snapshot · {today} IST</sub>\n\n'
-          if table not in previous:
-              path.write_text(before + start + block + end + after, encoding='utf-8')
-      - name: Publish only changed stats
+permissions:
+  contents: write
+
+concurrency: leetcode-profile
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update contest statistics
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const username = 'arpit95coder';
+          const query = `query($username: String!) {
+            userContestRanking(username: $username) {
+              rating globalRanking attendedContestsCount
+            }
+          }`;
+          const response = await fetch('https://leetcode.com/graphql/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', Referer: 'https://leetcode.com/u/arpit95coder/'},
+            body: JSON.stringify({query, variables: {username}}),
+            signal: AbortSignal.timeout(30000)
+          });
+          if (!response.ok) throw Error('LeetCode HTTP ' + response.status);
+          const result = await response.json();
+          const row = result.data?.userContestRanking;
+          if (result.errors?.length || !row) throw Error('Contest data unavailable');
+          const {rating, globalRanking, attendedContestsCount} = row;
+          if (![rating, globalRanking, attendedContestsCount].every(n => Number.isFinite(n) && n > 0))
+            throw Error('Invalid LeetCode data');
+          const file = 'README.md';
+          const text = fs.readFileSync(file, 'utf8');
+          const start = '<!-- LC:START -->', end = '<!-- LC:END -->';
+          if (text.split(start).length !== 2 || text.split(end).length !== 2 ||
+              text.indexOf(start) > text.indexOf(end)) throw Error('Check README markers');
+          const table = [
+            '| Contest rating | Global contest rank | Contests attended |',
+            '| :---: | :---: | :---: |',
+            `| **${Math.round(rating)}** | **#${globalRanking.toLocaleString('en-US')}** | **${attendedContestsCount}** |`
+          ].join('\n');
+          const i = text.indexOf(start) + start.length, j = text.indexOf(end);
+          if (!text.slice(i, j).includes(table)) {
+            const date = new Date().toLocaleDateString('en-GB', {timeZone:'Asia/Kolkata',dateStyle:'medium'});
+            const block = `\n\n${table}\n\n<sub>Last changed · ${date} IST</sub>\n\n`;
+            fs.writeFileSync(file, text.slice(0, i) + block + text.slice(j));
+          }
+          JS
+      - name: Publish changes
         run: |
           if git diff --quiet -- README.md; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add README.md
-          git commit -m "Refresh LeetCode contest stats"
+          git commit -m "Update LeetCode contest stats"
           git push
