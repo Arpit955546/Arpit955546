@@ -31,7 +31,7 @@ Right now I’m building **CareerTwin AI**. Each job application creates a dedic
 | --- | --- | --- |
 | **PhishAI** | Email and URL scans with a risk score, local checks and PDF reports. | [Demo](https://phishai-an-email-phishing-detecter.vercel.app/login.html) · [Code](https://github.com/Arpit955546/phishai) |
 | **SkyPulse** | Hourly rain estimates and a five-day forecast by city or current location. | [Demo](https://arpit955546.github.io/skypulse-weather/) · [Code](https://github.com/Arpit955546/skypulse-weather) |
-| **Smart LMS** | Teacher and student dashboards for coursework, lectures and submissions. | [Code](https://github.com/Arpit955546/learning-management-system) |
+
 
 ### Toolkit
 
