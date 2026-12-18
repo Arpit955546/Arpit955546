@@ -17,9 +17,9 @@ Right now I’m building **CareerTwin AI**. Each job application creates a dedic
 
 | Contest rating | Contests attended |
 | :---: | :---: |
-| **1690** | **5** |
+| **1771** | **1** |
 
-<sub>Verified on LeetCode · 16 Dec 2026 IST</sub>
+<sub>Last changed · 18 Dec 2026 IST</sub>
 
 <!-- LC:END -->
 
